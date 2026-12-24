@@ -31,8 +31,10 @@ def pv(cash, y):
     y = np.broadcast_to(np.asarray(y, float), (cash.shape[0],))[:, None]
     return (cash/(1+y/12)**np.arange(1, cash.shape[1]+1)).sum(1)
 
-def project(loans, md, mp, lgdm, hpi_shock=0., rate_shock=0., ramp=24, servicing=.0025, horizon=None):
-    """Hazards along a scenario path. House prices move in a straight line to 1+shock over `ramp` months, then stay flat."""
+def project(loans, md, mp, lgdm, hpi_shock=0., rate_shock=0., ramp=24, horizon=None, factors=None):
+    """Hazards along a scenario path. House prices move in a straight line to 1+shock over `ramp` months, then stay flat.
+    factors: (default, prepayment) multipliers for the first months of a loan that is current today."""
+    kd, kp = factors if factors is not None else (np.ones(1), np.ones(1))
     n = loans.rem_months.astype(int).to_numpy(); T = int(horizon or n.max()); m = len(loans)
     r = loans.rate.to_numpy(float)/100; b = loans.upb.to_numpy(float); pay = level_payment(b, r, n)
     v0 = b/(loans.cltv.to_numpy(float)/100); D = np.zeros((m, T)); P = np.zeros((m, T)); G = np.zeros((m, T))
@@ -41,7 +43,7 @@ def project(loans, md, mp, lgdm, hpi_shock=0., rate_shock=0., ramp=24, servicing
         live = t < n
         if not live.any(): break
         d["age"] = age0+t; d["upb"] = np.maximum(b, 1); h = 1+hpi_shock*min(t/ramp, 1); d["cltv"] = 100*b/(v0*h)
-        x = features(d); hd = md.predict(x); hp = mp.predict(x); s = np.maximum(hd+hp, 1)
+        x = features(d); hd = md.predict(x) * (kd[t] if t < len(kd) else 1); hp = mp.predict(x) * (kp[t] if t < len(kp) else 1); s = np.maximum(hd+hp, 1)
         D[:, t] = np.where(live, hd/s, 0); G[:, t] = lgdm.predict(d) if t % 3 == 0 else G[:, t-1]
         # the hazards are for one month as competing risks; the engine applies prepayment after default
         P[:, t] = np.where(live, np.minimum(hp/s/np.maximum(1-D[:, t], 1e-9), 1), 0)
@@ -54,9 +56,9 @@ def event_prob(D, P, months=12):
         pd_ += s*D[:, t]; s1 = s*(1-D[:, t]); pp += s1*P[:, t]; s = s1*(1-P[:, t])
     return pd_, pp
 
-def value(loans, md, mp, lgdm, cfg, scen):
+def value(loans, md, mp, lgdm, cfg, scen, factors=None):
     hs, rs = scen
-    D, P, G = project(loans, md, mp, lgdm, hs, rs, cfg["hpi_ramp_months"], cfg["servicing"])
+    D, P, G = project(loans, md, mp, lgdm, hs, rs, cfg["hpi_ramp_months"], factors=factors)
     n = loans.rem_months.astype(int).to_numpy(); b = loans.upb.to_numpy(float)
     cash, loss = cashflows(b, loans.rate.to_numpy(float)/100, n, D, P, G, lgdm.lag, cfg["servicing"])
     y = loans.mkt_rate.to_numpy(float)/100 - cfg["servicing"] + cfg["spread"] + rs

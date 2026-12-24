@@ -1,5 +1,6 @@
-import json, pathlib, numpy as np, pandas as pd, pytest
-from mlh import synth, load, checks, run, haircut
+import zipfile
+import numpy as np, pandas as pd, pytest
+from mlh import synth, load, models, run, haircut, validate
 from mlh.valuation import cashflows, level_payment, pv, event_prob
 Z = lambda T: np.zeros((1, T))
 def test_no_risk_prices_at_par():
@@ -16,19 +17,89 @@ def test_event_prob_by_hand():
     a, b = event_prob(np.full((1, 2), .1), np.full((1, 2), .2), 2)      # .1 + .9*.8*.1 ; .9*.2 + .72*.9*.2
     assert a[0] == pytest.approx(.172) and b[0] == pytest.approx(.3096)
 def test_haircut_by_hand(): assert haircut.haircut(np.array([95.]), np.array([100.]), .02) == pytest.approx(.069) and haircut.haircut(np.array([120.]), np.array([100.]), .02) == 0
+CFG = run.config() | dict(nonevent_keep=.5, benchmark_keep=1.0, train_end="2008-12-01", bootstrap=20, pool_size=200)
+
 @pytest.fixture(scope="module")
 def folder(tmp_path_factory):
-    f = tmp_path_factory.mktemp("s"); synth.write(f, per_vintage=60, years=range(2003, 2010), seed=2); return f
+    f = tmp_path_factory.mktemp("s"); synth.write(f, per_vintage=80, years=range(2003, 2011), end=2010*12+11, seed=2, default_scale=6.); synth.write_hpi(f/"hpi.csv"); return f
+
+def built(folder, **kw): return load.build(folder, CFG, folder/"hpi.csv", keep_panel=True, **kw)
+
+def copy(folder, to, edit=None):
+    for f in folder.iterdir(): (to/f.name).write_text((edit or (lambda n, t: t))(f.name, f.read_text()))
+    return to
+
 def test_checks_pass_on_clean_file(folder):
-    con = load.build(folder); r = {x["check"]: x["count"] for x in checks.run(con)}; assert r["actual loss equals its components (within $5)"] == 0 and r["loan months have no gaps"] == 0
+    con, tally, syn = built(folder); r = {x["check"]: x for x in tally.finish(con)}
+    assert syn and r["actual loss differs from its parts by more than $5 (hard above 5%)"]["count"] == 0
+    assert r["loan months have no gaps"]["count"] == 0 and r["loan-months without a house price index"]["count"] == 0
+
 def test_planted_duplicate_is_caught(folder, tmp_path):
-    for f in folder.glob("*.txt"): (tmp_path/f.name).write_text(f.read_text())
-    g = next(tmp_path.glob("sample_perf_2005.txt")); t = g.read_text(); g.write_text(t+t.split("\n")[5]+"\n")
-    with pytest.raises(ValueError, match="one row per loan"): checks.run(load.build(tmp_path))
+    copy(folder, tmp_path, lambda n, t: t + t.split("\n")[5] + "\n" if n == "sample_perf_2005.txt" else t)
+    con, tally, _ = built(tmp_path)
+    with pytest.raises(ValueError, match="one row per loan"): tally.finish(con)
+
 def test_wrong_column_count_stops(folder, tmp_path):
-    for f in folder.glob("*2005.txt"): (tmp_path/f.name).write_text(f.read_text().replace("\n", "|\n"))
-    with pytest.raises(ValueError, match="columns"): load.build(tmp_path)
-def test_panel_has_no_event_before_or_after(folder):
-    con = load.build(folder)
-    assert con.execute("SELECT count(*) FROM panel JOIN events USING(loan_id) WHERE panel.period>=d_date").fetchone()[0] == 0
-    a = con.execute("SELECT sum(d_next::INT) FROM panel").fetchone()[0]; b = con.execute("SELECT count(*) FROM events WHERE d_date IS NOT NULL").fetchone()[0]; assert a == b
+    copy(folder, tmp_path, lambda n, t: t.replace("\n", "|\n") if "2005" in n else t)
+    with pytest.raises(ValueError, match="columns"): built(tmp_path)
+
+def test_wrong_loss_sign_stops(folder, tmp_path):
+    def flip(n, t):
+        if "perf" not in n: return t
+        k = load.PERF.index("actual_loss"); rows = [r.split("|") for r in t.strip().split("\n")]
+        for r in rows:
+            if r[k]: r[k] = str(-float(r[k]))
+        return "\n".join("|".join(r) for r in rows) + "\n"
+    con, tally, _ = built(copy(folder, tmp_path, flip))
+    with pytest.raises(ValueError, match="loss sign"): tally.finish(con)
+
+def test_missing_latest_vintages_stop(folder, tmp_path):
+    copy(folder, tmp_path)
+    for y in (2009, 2010):
+        for k in ("orig", "perf"): (tmp_path/f"sample_{k}_{y}.txt").unlink()
+    con, tally, _ = built(tmp_path)
+    with pytest.raises(ValueError, match="new-loan rate"): tally.finish(con)
+
+def test_every_default_with_history_is_an_event(folder):
+    con, *_ = built(folder)
+    assert con.execute("SELECT count(*) FROM panel_all p JOIN events_all e USING(loan_id) WHERE p.period>=e.d_date").fetchone()[0] == 0
+    a = con.execute("SELECT sum(d_next::INT) FROM panel_all").fetchone()[0]
+    assert a == con.execute("SELECT count(*) FROM events_all WHERE d_date IS NOT NULL").fetchone()[0] > 50
+
+def test_missing_month_does_not_lose_a_default(folder, tmp_path):
+    con, *_ = built(folder)
+    lid, per = con.execute("SELECT loan_id, strftime(d_date - INTERVAL 1 MONTH, '%Y%m') FROM events_all WHERE d_date IS NOT NULL ORDER BY 1 LIMIT 1").fetchone()
+    copy(folder, tmp_path, lambda n, t: "\n".join(r for r in t.split("\n") if not r.startswith(f"{lid}|{per}|")))
+    c2, *_ = built(tmp_path)
+    assert c2.execute("SELECT sum(d_next::INT) FROM panel_all WHERE loan_id=?", [lid]).fetchone()[0] == 1
+
+def test_zip_and_text_give_the_same_rows(folder, tmp_path):
+    for y in range(2003, 2011):
+        with zipfile.ZipFile(tmp_path/f"sample_{y}.zip", "w") as z:
+            for k in ("orig", "perf"): z.write(folder/f"sample_{k}_{y}.txt", f"sample_{k}_{y}.txt")
+    (tmp_path/"hpi.csv").write_text((folder/"hpi.csv").read_text())
+    pd.testing.assert_frame_equal(models.training_rows(built(folder)[0]), models.training_rows(built(tmp_path)[0]))
+
+def test_ltv_uses_the_index_of_the_quarter_before(folder):
+    con, *_ = built(folder)
+    r = con.execute("SELECT p.*, o.first_pay FROM panel_all p JOIN orig o USING(loan_id) WHERE age>20 ORDER BY loan_id, period LIMIT 1").df().iloc[0]
+    ix = lambda d: next(v for s, y, q, v in load.read_hpi(folder/"hpi.csv") if (s, y, q) == (r.state, d.year, d.quarter))
+    close, now = pd.Timestamp(r.first_pay) - pd.DateOffset(months=2), pd.Timestamp(r.period) - pd.DateOffset(months=3)
+    assert r.cltv == pytest.approx(r.upb / (r.orig_upb / (r.oltv/100)) * 100 * ix(close) / ix(now), rel=1e-6)
+
+def test_training_and_benchmarks_use_no_later_outcome(folder):
+    con, *_ = built(folder)
+    assert models.training_rows(con).period.max() < pd.Timestamp(CFG["train_end"])
+    assert validate.snapshot(con, "2010-12-01")[0] is None     # outcome not known yet
+
+def test_current_factors_start_low(folder):
+    tr = models.training_rows(built(folder)[0]); md, mp = models.fit_hazards(tr); d, p = models.current_factors(tr, md, mp, prior=1.)
+    assert d[0] < .5 and d[1] < .5 and len(d) == len(p) == 24
+
+def test_real_files_need_house_prices(folder, tmp_path):
+    copy(folder, tmp_path, lambda n, t: t.replace("SYN", "F"))
+    with pytest.raises(SystemExit, match="house price"): load.build(tmp_path, CFG)
+
+def test_champion_rule():
+    m = dict(auc_model=.75, auc_boost=.78, oe_default=1.2, oe_default_boost=1.1)
+    assert validate.champion(m) == "boosting" and validate.champion(m | dict(auc_boost=.765)) == validate.champion(m | dict(oe_default_boost=1.4)) == "logistic"

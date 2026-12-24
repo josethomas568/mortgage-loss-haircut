@@ -29,23 +29,27 @@ class Logit:
     def predict(s, x): return expit(s.sc.transform(x[s.cols]) @ s.m.coef_[0] + s.m.intercept_[0])
     def coefs(s): return pd.Series(s.m.coef_[0] / s.sc.scale_, s.cols)
 
-COLS = "loan_id,period,vintage,state,upb,dqn,age,rem_months,rate,mkt_rate,fico,dti,oltv,orig_upb,orig_term,units,occupancy,purpose,channel,mi_pct,cltv"
-
-def training_rows(con, cfg):
-    """All events, and a repeatable hash sample of non-events with weight 1/keep."""
-    k = cfg["nonevent_keep"]
-    return con.execute(f"""SELECT {COLS}, d_next::INT d, p_next::INT p, CASE WHEN d_next OR p_next THEN 1.0 ELSE {1/k} END w
-      FROM panel WHERE observed_next AND period < DATE '{cfg['train_end']}'
-      AND (d_next OR p_next OR hash(loan_id||period::VARCHAR) % 10000 < {int(k*10000)})
-      ORDER BY loan_id, period""").df()
+def training_rows(con):
+    return con.execute("SELECT * FROM train_rows ORDER BY loan_id, period").df()
 
 def fit_hazards(tr):
     x = features(tr); return Logit().fit(x, tr.d, tr.w), Logit().fit(x, tr.p, tr.w)
 
+def current_factors(tr, md, mp, months=24, prior=20.):
+    """The hazards are fitted on all loans that are not yet 90 days late, also loans 30 or 60 days late. A pledged loan is current,
+    and it cannot be 90 days late next month. This gives observed / expected events by months since the loan was last seen current,
+    from training rows only, pulled toward 1 when there are few events. After `months` the factor is 1."""
+    c = tr[tr.cur.astype(bool)]
+    x = features(c)
+    out = []
+    for m, col in ((md, "d"), (mp, "p")):
+        e = pd.Series(m.predict(x) * c.w.to_numpy()).groupby(c.m.to_numpy()).sum().reindex(range(months), fill_value=0.)
+        o = pd.Series((c[col] * c.w).to_numpy()).groupby(c.m.to_numpy()).sum().reindex(range(months), fill_value=0.)
+        out.append(((o + prior) / (e + prior)).to_numpy())
+    return out
+
 def lgd_rows(con, cfg):
-    d = con.execute(f"""SELECT {', '.join('p.'+c for c in COLS.split(','))}, e.d_date, e.liq_date, e.actual_loss, e.zb_upb, e.last_period,
-        datediff('month', e.d_date, e.liq_date) lag FROM events e JOIN panel p ON p.loan_id=e.loan_id AND p.period=(e.d_date-INTERVAL 1 MONTH)
-        ORDER BY 1""").df()
+    d = con.execute("SELECT * FROM lgd_rows ORDER BY loan_id").df()
     d["sev"] = np.where(d.zb_upb > 0, d.actual_loss / d.zb_upb, np.nan)
     d["liq"] = ((d.lag <= cfg["liq_window"]) & d.liq_date.notna()).astype(int)
     d["mature"] = (d.last_period >= d.d_date + pd.DateOffset(months=cfg["liq_window"])) | d.liq_date.notna()

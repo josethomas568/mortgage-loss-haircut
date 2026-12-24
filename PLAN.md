@@ -2,7 +2,7 @@
 
 **Purpose.** Estimate credit loss and lending value for a pool of fixed-rate mortgages that a member bank could pledge as collateral. Output: PD, prepayment, loss given default, expected loss, present value, and a haircut under stress.
 
-**Data.** Freddie Mac Single-Family Loan-Level Dataset, sample files (50,000 loans per full vintage year), July 2026 layout. Optional: FHFA state house price index (CSV: state,period,hpi).
+**Data.** Freddie Mac Single-Family Loan-Level Dataset, sample files (50,000 loans per full vintage year, plus the partial latest year), July 2026 layout, vintages 2000 to the latest file. FHFA all-transactions state house price index, quarterly (required).
 
 **Population.** First-lien, fixed-rate, 1-4 units, UPB > 0. Excluded: HARP loans (refinances of old loans with no DTI), ARM and interest-only loans. Every exclusion is counted.
 
@@ -15,13 +15,13 @@
 | Severity | Actual Loss / Zero Balance Removal UPB (official sign: loss positive) |
 | LGD on D90 | P(liquidation given D90) x severity. Cures lose nothing. |
 
-**Models.** Two monthly logistic hazards (default, prepayment) on loan-month rows; the features are known at month t and the event is in t+1. All events are kept and non-events are sampled with weights. 12-month PD and lifetime curves come from the same hazards. Liquidation: logistic. Severity: fractional logit.
+**Models.** Two monthly logistic hazards (default, prepayment) on loan-month rows; the features are known at month t and the event is in t+1. All events are kept and non-events are sampled with weights (3%). 12-month PD and lifetime curves come from the same hazards. **Factors for current loans:** the hazards are fitted on all loans not yet 90 days late. For a loan that is current today, months 1 to 24 are multiplied by observed / expected events by months since the loan was current, from training rows only, with a prior of 20 events toward 1. Liquidation: logistic. Severity: fractional logit.
 
-**Features.** Age, FICO, current LTV (AVM value if disclosed; else HPI-indexed; else original value), DTI, units, occupancy, purpose, channel, term, balance, rate incentive (note rate minus the average new-loan rate, computed from the dataset). State is not used in version 1.
+**Features.** Age, FICO, current LTV (amortized balance over the original value, indexed with the state house price index of one quarter earlier), DTI, units, occupancy, purpose, channel, term, balance, rate incentive (note rate minus the average new-loan rate, computed from the dataset). State is not used in version 1.
 
 **Split.** Train: event months up to 2016-12. Test: December snapshots from 2016 with 12-month outcomes. Main test: **vintages 2017 and later**, never seen in training. The 2020 outcome year is reported apart, because COVID forbearance changed what "90 days late" means.
 
-**Benchmarks.** (1) Lookup table FICO x LTV x age. (2) Gradient boosting. The logistic model stays champion unless boosting gains more than 0.02 AUC and is as well calibrated.
+**Benchmarks.** (1) Lookup table FICO x LTV x age. (2) Gradient boosting. Both are fitted on 12-month default outcomes of current loans at the December snapshots of 2000 to 2015 (a 20% sample of loans), so every outcome ends inside the training period. The logistic model stays champion unless boosting gains more than 0.02 AUC and its observed / expected defaults are at least as close to 1. The cash flows use the logistic hazards in both cases.
 
 **Valuation.** Loan cash flows: scheduled payment less servicing, prepayments, and recoveries after a lag. Discount at the market mortgage rate plus a spread.
 
@@ -39,3 +39,17 @@ A failed criterion is reported as failed. The criteria do not change after real 
 **Different from the Lending Club scorecard.** That project is an application score for unsecured 12-month default. This one adds secured loans, current LTV, competing prepayment, lifetime hazards, loss severity, discounted cash flow, and a collateral haircut.
 
 **Limits known now.** The sample has only loans that Freddie Mac bought. The lifetime hazard does not use the current 30 or 60-day status, so pledged loans must be current. House price and rate scenarios are illustrative, not a regulator's.
+
+**Limits added in the review.** Defaults that liquidate after 36 months count as no loss; the share is reported. Codes 16 and 96 after a default count as no loss, because the dataset gives no loss for them. The training rows include loans that later cured from 30 or 60 days late.
+
+## Change log
+
+Version 2, December 23, 2026. **No real data had been downloaded or seen.** The five success criteria did not change.
+
+1. *Benchmarks.* Version 1 did not say how they are fitted. It is now written above, and the champion rule is in the code.
+2. *Current LTV has one definition.* Version 1 used Freddie Mac's own estimate when it was available. That field starts in April 2017, after the training period, so the model would train on one measure and be tested on another. It is now only an outside check of the indexed value. The house price file is required.
+3. *Factors for current loans.* The hazards include loans that are already 30 or 60 days late, but the test and the pool have only current loans. Without the factors, defaults of current loans are overstated.
+4. *Latest vintages.* The market rate comes from new loans. If the newest vintage files are missing, the pool is valued with an old rate. The run now stops when that rate is more than three months old at the pool date.
+5. *Loss sign.* The run now stops if the losses do not have the official sign (losses positive, sale proceeds negative) or if more than 5% differ from the sum of their parts.
+6. *Gaps.* An event now counts in the next reported month. In version 1, a missing month lost the event.
+7. *Memory.* Files are read one vintage at a time.
