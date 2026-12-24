@@ -5,3 +5,4 @@ data_synthetic/
 results_synthetic/
 *.duckdb*
 .DS_Store
+results/coef_*.csv

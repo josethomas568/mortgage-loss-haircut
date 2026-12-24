@@ -1,0 +1,196 @@
+{
+ "synthetic": false,
+ "house_prices": true,
+ "checks": [
+  {
+   "check": "loan_id unique in origination",
+   "level": "hard",
+   "count": 0
+  },
+  {
+   "check": "note rate between 0 and 15",
+   "level": "hard",
+   "count": 0
+  },
+  {
+   "check": "channel, occupancy and purpose codes are known",
+   "level": "hard",
+   "count": 0
+  },
+  {
+   "check": "missing FICO",
+   "level": "soft",
+   "count": 1743
+  },
+  {
+   "check": "missing DTI",
+   "level": "soft",
+   "count": 10031
+  },
+  {
+   "check": "one row per loan and month",
+   "level": "hard",
+   "count": 0
+  },
+  {
+   "check": "performance loans exist in origination",
+   "level": "hard",
+   "count": 0
+  },
+  {
+   "check": "zero balance codes are known",
+   "level": "hard",
+   "count": 0
+  },
+  {
+   "check": "zero balance is the last row",
+   "level": "hard",
+   "count": 0
+  },
+  {
+   "check": "loan months have no gaps",
+   "level": "soft",
+   "count": 200
+  },
+  {
+   "check": "credit disposition without actual loss",
+   "level": "soft",
+   "count": 1426
+  },
+  {
+   "check": "actual loss differs from its parts by more than $5 (hard above 5%)",
+   "level": "soft",
+   "count": 0
+  },
+  {
+   "check": "loss sign: most losses positive and sale proceeds negative",
+   "level": "hard",
+   "count": 0
+  },
+  {
+   "check": "months since the last new-loan rate at the pool date (hard above 3)",
+   "level": "soft",
+   "count": 1
+  },
+  {
+   "check": "vintage files with a different last month",
+   "level": "soft",
+   "count": 0
+  },
+  {
+   "check": "loan-months without a house price index",
+   "level": "soft",
+   "count": 184036
+  }
+ ],
+ "exclusions": {
+  "loans": 1325000,
+  "not_fixed": 0,
+  "interest_only": 0,
+  "harp": 83473,
+  "kept": 1241480,
+  "no_ltv": 40
+ },
+ "training_rows": 1502388,
+ "train_defaults": 36316,
+ "train_prepayments": 501181,
+ "current_factor_default": [
+  0.026630926978339346,
+  0.03520862406250335,
+  0.6040520410897862,
+  0.7151744187993428,
+  0.7780504884937804,
+  0.7987055428079661,
+  0.8399962118749931,
+  0.8381143753509429,
+  0.8712279404200237,
+  0.9010203792165892,
+  0.884126700029154,
+  0.9325338238822705,
+  0.954677486026654,
+  0.9219755881878543,
+  0.9394587657776966,
+  0.9820448323301285,
+  0.9934438971729336,
+  0.9725474133101996,
+  0.9568155569621701,
+  0.9969345635848001,
+  1.021800366894351,
+  0.8670142968231904,
+  0.9501250875371574,
+  0.9799107214163087
+ ],
+ "current_factor_prepay": [
+  1.0033277672953673,
+  1.0085142701075684,
+  1.0140878200556438,
+  1.0085699741901948,
+  1.0044153831497673,
+  1.0068304804938548,
+  1.0062004976278855,
+  1.0022249812406558,
+  1.0096768808347418,
+  0.9988180517970773,
+  1.0058092834613699,
+  1.0249712900987342,
+  1.0029295911992284,
+  1.0000882101881912,
+  1.0230795171382343,
+  1.0172746832249584,
+  1.0144079443771934,
+  1.0151338033145887,
+  1.009935457925943,
+  1.002468852808099,
+  0.9842316595900582,
+  0.99489183266032,
+  0.9735732875190346,
+  1.0093180436451616
+ ],
+ "lgd_defaults": 32983,
+ "lgd_liquidations": 15438,
+ "recovery_lag": 18,
+ "liquidations_after_window": 0.23953476187981348,
+ "dropped_snapshot_loans": 771,
+ "benchmark_rows": 514152,
+ "ltv_check": {
+  "n": 1809092,
+  "median_gap": -0.7369644240434106,
+  "median_abs_gap": 2.7319725705288267
+ },
+ "champion": "logistic",
+ "severity": {
+  "n": 2186,
+  "mean_error": -65.40818331964057,
+  "mae": 65.76783890846131,
+  "mae_train_mean": 108.02499623047521
+ },
+ "criteria": {
+  "1 AUC >= 0.70 and above lookup": true,
+  "2 default O/E 0.75-1.33": true,
+  "3 prepayment O/E 0.75-1.33": true,
+  "4 severity error": false,
+  "5 haircut rises with stress": true
+ },
+ "pool_haircut": {
+  "haircut": 0.28713929317411246,
+  "scenario": "combined",
+  "lo": 0.28288310804767264,
+  "hi": 0.29192719976207243
+ },
+ "pool_date": "2026-06-01",
+ "pool_loans": 2000,
+ "stress_ladder": {
+  "house price": [
+   0.11233390099515173,
+   0.11412340820386435,
+   0.11722277651520263,
+   0.12176422544436483
+  ],
+  "rate": [
+   0.11233390099515173,
+   0.17216358729566272,
+   0.2345301954726553,
+   0.2928415090919705
+  ]
+ }
+}
