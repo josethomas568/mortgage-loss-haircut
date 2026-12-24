@@ -35,7 +35,7 @@ def _members(folder):
 def _read(con, src, member, cols, table, tmp, append=False):
     f = pathlib.Path(src)
     if member:
-        # A new name for every file: DuckDB may cache file content by path, so a reused name can return old blocks.
+        # A new name for every file, so that no cached content of an earlier file can be used.
         f = pathlib.Path(tmp) / pathlib.Path(member).name
         with zipfile.ZipFile(src) as z, z.open(member) as a, open(f, "wb") as b:
             shutil.copyfileobj(a, b, 1 << 20)
