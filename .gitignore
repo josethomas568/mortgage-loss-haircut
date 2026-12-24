@@ -1,0 +1,7 @@
+__pycache__/
+.pytest_cache/
+data/
+data_synthetic/
+results_synthetic/
+*.duckdb*
+.DS_Store
