@@ -15,6 +15,7 @@ def main(folder, out, hpi=None, cfg=None, db=":memory:"):
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     con, tally, synthetic = load.build(folder, cfg, hpi, db)
+    con.execute("SET memory_limit='600MB'")     # leave room for the model matrices
     chk, exc = tally.finish(con), checks.exclusions(con)
     tr = models.training_rows(con)
     md, mp = models.fit_hazards(tr)
