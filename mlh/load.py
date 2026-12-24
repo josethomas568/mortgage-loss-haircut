@@ -35,16 +35,28 @@ def _members(folder):
 def _read(con, src, member, cols, table, tmp, append=False):
     f = pathlib.Path(src)
     if member:
-        f = pathlib.Path(tmp) / "current.txt"
+        # A new name for every file: DuckDB may cache file content by path, so a reused name can return old blocks.
+        f = pathlib.Path(tmp) / pathlib.Path(member).name
         with zipfile.ZipFile(src) as z, z.open(member) as a, open(f, "wb") as b:
-            shutil.copyfileobj(a, b)
+            shutil.copyfileobj(a, b, 1 << 20)
+    with open(f, "rb") as h:
+        lines, end = 0, b"\n"
+        while block := h.read(1 << 22):
+            lines, end = lines + block.count(b"\n"), block[-1:]
+        lines += end != b"\n"
     with open(f) as h:                    # the column count is the first guard against a layout change
         n = h.readline().count("|") + 1
     if n != len(cols):
         raise ValueError(f"{member or src}: {n} columns, layout has {len(cols)}. Check the layout version.")
     names = "[" + ",".join(f"'{c}'" for c in cols) + "]"
     q = f"SELECT * FROM read_csv(?, delim='|', header=false, all_varchar=true, names={names}, quote='', nullstr='')"
+    before = con.execute(f"SELECT count(*) FROM {table}").fetchone()[0] if append else 0
     con.execute(f"INSERT INTO {table} {q}" if append else f"CREATE OR REPLACE TEMP TABLE {table} AS {q}", [str(f)])
+    got = con.execute(f"SELECT count(*) FROM {table}").fetchone()[0] - before
+    if got != lines:
+        raise ValueError(f"{member or src}: {lines} lines in the file, {got} rows loaded")
+    if member:
+        f.unlink()
 
 
 def read_hpi(path):
@@ -65,6 +77,8 @@ def read_hpi(path):
 def build(folder, cfg, hpi_csv=None, db=":memory:", keep_panel=False):
     con = duckdb.connect(db)
     con.execute("SET preserve_insertion_order=false")
+    con.execute("SET enable_progress_bar=false")
+    con.execute("SET enable_external_file_cache=false")
     if cfg.get("memory_limit"):
         con.execute(f"SET memory_limit='{cfg['memory_limit']}'")
     o, p = _members(folder)

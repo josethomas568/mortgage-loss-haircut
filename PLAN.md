@@ -53,3 +53,5 @@ Version 2, December 23, 2026. **No real data had been downloaded or seen.** The 
 5. *Loss sign.* The run now stops if the losses do not have the official sign (losses positive, sale proceeds negative) or if more than 5% differ from the sum of their parts.
 6. *Gaps.* An event now counts in the next reported month. In version 1, a missing month lost the event.
 7. *Memory.* Files are read one vintage at a time.
+
+Version 2.1, December 23, 2026, after the real files arrived and before any model was fitted. The first real run stopped while reading the 2005 file. The source files were correct; the loader reused one temporary file name, and the database returned old file blocks. Each file now has its own name, the file cache is off, and the run stops if the number of rows loaded is not the number of lines in the file. No definition or criterion changed.
