@@ -2,7 +2,7 @@
 
 What is a pool of fixed-rate mortgages worth, how much can it lose, and what haircut should a lender take under stress?
 
-**Started and finished:** December 23, 2026. **Data:** Freddie Mac Single-Family Loan-Level Dataset, sample files, vintages 2000 to 2026 (1.24 million loans after exclusions, payments to June 2026), and the FHFA state house price index.
+**Started:** December 23, 2026. **Finished:** December 24, 2026. **Data:** Freddie Mac Single-Family Loan-Level Dataset, sample files, vintages 2000 to 2026 (1.24 million loans after exclusions, payments to June 2026), and the FHFA state house price index.
 
 **Read first:** [PLAN.md](PLAN.md), with the pass marks that were fixed before the data, and the log of every change. The generated [model document](results/MODEL_DOCUMENT.md) has all checks.
 
@@ -28,7 +28,37 @@ Gradient boosting did not win (AUC 0.735), so the logistic model stays.
 - **Prepayments move between 0.58 and 2.21.** The average of 0.97 hides this. One likely reason is that the model holds the market rate flat for 12 months, so it misses years when rates moved. That does not explain 2023 and 2024.
 - **2020:** defaults were 8.1 times the expected number, because loans in COVID forbearance count as late. The plan reports this year apart.
 
-A lender would need to recalibrate defaults before use.
+A lender would need to update the default model before use. The next section tests how.
+
+## Can the default model be improved?
+
+[Plan, written before any candidate was fitted](docs/IMPROVEMENT_PLAN.md). Seven candidates forecast each year with only the data known at the time. The average miss is how far observed defaults are from expected defaults, over 8 years.
+
+| Candidate | Average miss | Average AUC |
+|---|---|---|
+| **Refit every year on the last 60 months (chosen)** | **13%** | **0.765** |
+| Version 2, recalibrated every year | 26% | 0.752 |
+| Refit every year on all data | 37% | 0.760 |
+| Version 2 with a limited rate incentive | 39% | 0.751 |
+| Refit every year on all data, with unemployment | 43% | 0.761 |
+| Version 2 | 44% | 0.752 |
+| Version 2 with unemployment | 62% | 0.761 |
+
+![Observed over expected defaults by year, old and updated model](figures/3_yearly_update.png)
+
+- **Unemployment made the forecasts worse.** It was low in 2023 and 2024, when defaults were above the forecast. Only the national rate was tested.
+- **Recent data helps most.** The link between borrower features and default changed, and an old model does not see that.
+
+**Final test on unseen data: not passed.** For 312,439 loans and January to June 2026:
+
+| | Version 2 | Updated model |
+|---|---|---|
+| Observed / expected defaults (466 observed) | 1.13 | 0.85 |
+| AUC | 0.766 | 0.778 |
+
+The updated model is inside the pass range and ranks loans better, but the plan also required it to be closer to 1 than version 2, and it is slightly further away (17% against 13%). So the yearly update is promising, not proven. *Not planned:* in the 8 earlier years, the first half-year was typically 5% (version 2) to 11% (updated model) lower against the forecast than the full year, so a six-month test may favor the model that predicts less. Full-year 2026 data would settle it.
+
+*Not planned:* with the updated default model, the haircut stays the same: 10.1% without stress and 28.7% with both stresses.
 
 ## Haircut
 
@@ -66,8 +96,11 @@ A lender would need to recalibrate defaults before use.
     python -m mlh.synth data_synthetic && python -m mlh.run data_synthetic results_synthetic data_synthetic/hpi.csv   # code test
     python -m mlh.run data results data/hpi_at_state.csv                                                              # real run, about 6 minutes
 
+    python -m mlh.update build data data/hpi_at_state.csv update.duckdb                                               # then: develop, final
+
 Put the data in `data/`; it is never committed:
 1. Freddie Mac **sample** files `sample_YYYY.zip`, 2000 to the latest year: https://www.freddiemac.com/research/datasets/sf-loanlevel-dataset (registration and terms). The terms do not allow anyone to redistribute the data, so this repository has only aggregate results.
-2. FHFA all-transactions state index, CSV: https://www.fhfa.gov/data/hpi/datasets
+2. (included) U.S. unemployment rate, BLS, from FRED series UNRATE, read on December 24, 2026: `reference/unemployment_us.csv`. These are today's revised values, not the first published ones.
+3. FHFA all-transactions state index, CSV: https://www.fhfa.gov/data/hpi/datasets
 
 Educational project, not a valuation or lending advice.

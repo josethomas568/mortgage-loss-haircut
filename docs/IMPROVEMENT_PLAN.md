@@ -31,3 +31,6 @@ Loans that are current in December 2025, default in January to June 2026. The ch
 3. AUC is at least 0.70.
 
 The result is reported in each case. The five original criteria and their results do not change.
+
+## Outcome, December 24, 2026
+Candidate E was chosen by the rule (score 0.126, against 0.365 for version 2). The final test was run one time: criteria 1 and 3 passed, criterion 2 failed, so the result is **not passed**. `posthoc_update.py` was written after that and is marked "not planned".
