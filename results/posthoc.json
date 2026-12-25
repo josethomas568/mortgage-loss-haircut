@@ -21,50 +21,50 @@
   {
    "default_multiplier": 1.0,
    "scenario": "base",
-   "lifetime_loss_pct": 0.1685255740370039,
-   "haircut": 0.10160168964715632
+   "lifetime_loss_pct": 0.16403337225362769,
+   "haircut": 0.09769411976643771
   },
   {
    "default_multiplier": 1.0,
    "scenario": "combined",
-   "lifetime_loss_pct": 0.6361797996001745,
-   "haircut": 0.28713929317411246
+   "lifetime_loss_pct": 0.6780592948949901,
+   "haircut": 0.27454602929882066
   },
   {
    "default_multiplier": 2.0,
    "scenario": "base",
-   "lifetime_loss_pct": 0.32092297550063026,
-   "haircut": 0.10397053556915603
+   "lifetime_loss_pct": 0.31029008385995516,
+   "haircut": 0.09987774470388333
   },
   {
    "default_multiplier": 2.0,
    "scenario": "combined",
-   "lifetime_loss_pct": 1.1747388260924179,
-   "haircut": 0.28756678886520537
+   "lifetime_loss_pct": 1.2412487071607863,
+   "haircut": 0.27487216135953263
   },
   {
    "default_multiplier": 4.0,
    "scenario": "base",
-   "lifetime_loss_pct": 0.5875754846788698,
-   "haircut": 0.10805405980231941
+   "lifetime_loss_pct": 0.5628950305579022,
+   "haircut": 0.10359643771287552
   },
   {
    "default_multiplier": 4.0,
    "scenario": "combined",
-   "lifetime_loss_pct": 2.039608332773145,
-   "haircut": 0.2879425258766255
+   "lifetime_loss_pct": 2.1291074553291933,
+   "haircut": 0.275056689355188
   },
   {
    "default_multiplier": 8.0,
    "scenario": "base",
-   "lifetime_loss_pct": 1.012314522481155,
-   "haircut": 0.11438486896752886
+   "lifetime_loss_pct": 0.9605656102469671,
+   "haircut": 0.10930669288619443
   },
   {
    "default_multiplier": 8.0,
    "scenario": "combined",
-   "lifetime_loss_pct": 3.233617932045533,
-   "haircut": 0.2875879966728472
+   "lifetime_loss_pct": 3.331263735829905,
+   "haircut": 0.2744310750912956
   }
  ]
 }

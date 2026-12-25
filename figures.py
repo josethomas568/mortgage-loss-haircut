@@ -55,9 +55,9 @@ ax.grid(axis="x", color=GRID)
 fig.savefig("figures/2_haircut.png", dpi=200)
 
 t = pd.read_csv("results/update/candidates_by_year.csv").pivot(index="year", columns="candidate", values="oe")
-f = json.load(open("results/update/final_test.json"))["scores"]
-fig, ax = start("A yearly update fixes most of the miss, but not the last test",
-                "Observed / expected defaults, all vintages (log scale). 1 = correct. Band = 0.75 to 1.33", [.09, .13, .87, .66])
+f = json.load(open("results/update/final_test_full_fit.json"))["scores"]
+fig, ax = start("A yearly update removes more than half of the miss",
+                "Observed / expected defaults (log scale). Band = 0.75 to 1.33. *Corrected fit, not the official test", [.09, .13, .87, .66])
 ax.axhspan(.75, 1.33, color="#eef4fc")
 ax.axhline(1, color=MUTED, lw=1)
 for c, col, name, dx in (("A", GRAY, "Version 2, trained once (to 2016)", -.09), ("E", BLUE, "Updated yearly, last 60 months", .09)):
@@ -69,7 +69,7 @@ ax.set_ylim(.5, 2.4)
 ax.set_xlim(2016.5, 2027)
 ax.set_yticks([.5, .75, 1, 1.33, 2], ["0.5", "0.75", "1", "1.33", "2"])
 ax.minorticks_off()
-ax.set_xticks([*t.index, 2026.4], [*t.index, "Jan-Jun\n2026"])
+ax.set_xticks([*t.index, 2026.4], [*t.index, "Jan-Jun\n2026*"])
 ax.grid(axis="y", color=GRID)
 ax.legend(frameon=False, loc="lower center", ncols=2, bbox_to_anchor=(.45, 1.0), borderpad=0)
 fig.savefig("figures/3_yearly_update.png", dpi=200)

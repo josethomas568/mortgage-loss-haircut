@@ -131,3 +131,13 @@ def test_unemployment_is_one_month_old():
     from mlh import update
     u = update.unemployment()
     assert u.u["2020-05-01"] == 14.8 and u.u_change["2020-05-01"] == pytest.approx(14.8 - 3.7) and u.u["2025-11-01"] == 4.4
+
+def test_logit_is_fitted_to_the_best_answer():
+    """Rare events with large weights: the case in which the scikit-learn default stops too early."""
+    from sklearn.linear_model import LogisticRegression
+    rng = np.random.default_rng(4); x = pd.DataFrame(rng.standard_normal((40000, 3)), columns=list("abc")); x["d"] = x.a + .05*x.b
+    y = (rng.random(40000) < 1/(1 + np.exp(5 - x.a))).astype(int); w = np.where(y == 1, 1., 33.)
+    m = models.Logit().fit(x, y, w); z = m.sc.transform(x); p = m.predict(x)
+    assert np.abs(z.T @ (w*(p - y)) + m.b).max() < 1e-3 and abs(np.sum(w*(p - y))) < 1e-3
+    tight = LogisticRegression(solver="newton-cholesky", tol=1e-12, max_iter=1000).fit(z, y, sample_weight=w)
+    assert p == pytest.approx(tight.predict_proba(z)[:, 1], rel=1e-5)

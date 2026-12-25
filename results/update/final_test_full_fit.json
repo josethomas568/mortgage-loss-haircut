@@ -1,0 +1,26 @@
+{
+ "choice": "E",
+ "name": "Refit yearly, last 60 months",
+ "scores": {
+  "A": {
+   "loans": 312439,
+   "defaults": 466,
+   "predicted": 382.046774756527,
+   "oe": 1.2197459337197003,
+   "auc": 0.7690762801100223
+  },
+  "E": {
+   "loans": 312439,
+   "defaults": 466,
+   "predicted": 554.6809050612674,
+   "oe": 0.8401226646670448,
+   "auc": 0.7818197002274421
+  }
+ },
+ "criteria": {
+  "1 O/E between 0.75 and 1.33": true,
+  "2 closer to 1 than version 2": true,
+  "3 AUC >= 0.70": true
+ },
+ "passed": true
+}

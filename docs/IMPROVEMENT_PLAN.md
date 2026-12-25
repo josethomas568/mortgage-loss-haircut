@@ -34,3 +34,6 @@ The result is reported in each case. The five original criteria and their result
 
 ## Outcome, December 24, 2026
 Candidate E was chosen by the rule (score 0.126, against 0.365 for version 2). The final test was run one time: criteria 1 and 3 passed, criterion 2 failed, so the result is **not passed**. `posthoc_update.py` was written after that and is marked "not planned".
+
+## Correction, later on December 24, 2026
+The fitting step was corrected (version 3 of PLAN.md). The candidates were run again: the rule still chooses E (score 0.155, against 0.344 for version 2). The official final test is still **not passed**. `final_test_full_fit.json` has the same scores with the corrected fit and is marked "not planned".

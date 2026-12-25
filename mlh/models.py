@@ -1,5 +1,4 @@
 import numpy as np, pandas as pd
-from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.preprocessing import StandardScaler
 from scipy.special import expit
@@ -21,13 +20,30 @@ def features(d):
     x["cashout"] = (d.purpose == "C") * 1.; x["refi"] = d.purpose.isin(["N", "R"]) * 1.; x["retail"] = (d.channel == "R") * 1.
     return x
 
+def solve_logit(x, y, w=None, C=1.0):
+    """Weighted ridge logistic regression by Newton steps, to full convergence. Returns (coefficients, intercept).
+    scikit-learn divides the loss by the sum of the weights. Defaults are rare and the weights are large here, so its default
+    tolerance was met long before the best answer (version 3 of PLAN.md)."""
+    a, y = np.c_[np.asarray(x, float), np.ones(len(x))], np.asarray(y, float)
+    w = np.ones(len(y)) if w is None else np.asarray(w, float)
+    ridge = np.eye(a.shape[1]) / C; ridge[-1, -1] = 0
+    def loss(v): z = a @ v; return w @ (np.logaddexp(0, z) - y * z) + .5 * v @ ridge @ v
+    b = np.zeros(a.shape[1]); b[-1] = np.log((w @ y) / (w @ (1 - y)))
+    for _ in range(100):
+        p = expit(a @ b); step = np.linalg.solve((a * (w * p * (1 - p))[:, None]).T @ a + ridge, a.T @ (w * (p - y)) + ridge @ b)
+        size, now = 1., loss(b)
+        while loss(b - size * step) > now + 1e-9 * abs(now) and size > 1e-6: size /= 2     # shorter step when the full one overshoots
+        b = b - size * step
+        if np.abs(size * step).max() < 1e-7: return b[:-1], float(b[-1])
+    raise RuntimeError("The logistic fit did not converge")
+
 class Logit:
     """Weighted logistic regression on standardized features."""
     def fit(s, x, y, w=None, C=1.0):
         s.cols = list(x.columns); s.sc = StandardScaler().fit(x)
-        s.m = LogisticRegression(C=C, max_iter=2000).fit(s.sc.transform(x), y, sample_weight=w); return s
-    def predict(s, x): return expit(s.sc.transform(x[s.cols]) @ s.m.coef_[0] + s.m.intercept_[0])
-    def coefs(s): return pd.Series(s.m.coef_[0] / s.sc.scale_, s.cols)
+        s.b, s.a = solve_logit(s.sc.transform(x), y, w, C); return s
+    def predict(s, x): return expit(s.sc.transform(x[s.cols]) @ s.b + s.a)
+    def coefs(s): return pd.Series(s.b / s.sc.scale_, s.cols)
 
 def training_rows(con):
     return con.execute("SELECT * FROM train_rows ORDER BY loan_id, period").df()

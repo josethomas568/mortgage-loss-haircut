@@ -32,7 +32,7 @@ def main(db, out):
         p6, p12 = update.forecast(d, M, T.prepay, pf, 6), update.forecast(d, M, T.prepay, pf, 12)
         rows.append({"year": y + 1, **{f"{k}_first_half": half.sum() / p6[k].sum() for k in "AE"}, **{f"{k}_year": d.d12.sum() / p12[k].sum() for k in "AE"}})
     t = pd.DataFrame(rows)
-    f = json.loads((out / "final_test.json").read_text())["scores"]
+    f = json.loads((out / "final_test_full_fit.json").read_text())["scores"]
     r = {"half_year_against_year": rows, "median_first_half_over_year": {k: float((t[f"{k}_first_half"] / t[f"{k}_year"]).median()) for k in "AE"}}
     r["final_oe_95pct_range"] = {k: [float(chi2.ppf(.025, 2 * v["defaults"]) / 2 / v["predicted"]), float(chi2.ppf(.975, 2 * v["defaults"] + 2) / 2 / v["predicted"])] for k, v in f.items()}
     lgdm = models.LGD().fit(models.lgd_rows(con, cfg), cfg["train_end"], cfg["liq_window"])

@@ -3,6 +3,7 @@
     python -m mlh.update build   DATA_FOLDER HPI_CSV DB     # rows with events to December 2025
     python -m mlh.update develop DB OUT                     # compares the candidates on December 2016 to 2024
     python -m mlh.update final   DB OUT                     # scores the choice on January to June 2026, one time
+    python -m mlh.update recheck DB OUT                     # not planned: the same scores with the corrected fit
 """
 import json
 import pathlib
@@ -12,10 +13,9 @@ import duckdb
 import numpy as np
 import pandas as pd
 from scipy.special import expit, logit
-from sklearn.linear_model import LogisticRegression
 
 from . import checks, load, run
-from .models import Logit, current_factors, features
+from .models import Logit, current_factors, features, solve_logit
 from .valuation import level_payment
 from .validate import auc
 
@@ -67,8 +67,8 @@ class Recalibrated(Plain):
     """logit(p) = a + b * logit(old p)."""
     def fit(self, x, y, w):
         z = logit(self.m.predict(x).clip(1e-9, 1 - 1e-9))[:, None]
-        r = LogisticRegression(C=1e6, max_iter=1000).fit(z, y, sample_weight=w)
-        self.a, self.b = float(r.intercept_[0]), float(r.coef_[0, 0])
+        b, self.a = solve_logit(z, y, w, C=1e6)
+        self.b = float(b[0])
         return self
 
     def predict(self, x):
@@ -176,9 +176,14 @@ def develop(db, out):
     print(s.round(3).to_string(), "\nchoice:", choice)
 
 
-def final(db, out):
+def recheck(db, out):
+    """NOT PLANNED: the same scores after the fitting step was corrected. The official result stays in final_test.json."""
+    final(db, out, "final_test_full_fit.json")
+
+
+def final(db, out, name="final_test.json"):
     out = pathlib.Path(out)
-    if (out / "final_test.json").exists():
+    if name == "final_test.json" and (out / name).exists():
         sys.exit("The final test was already run.")
     k = json.loads((out / "choice.json").read_text())["choice"]
     con = duckdb.connect(db, read_only=True)
@@ -192,7 +197,7 @@ def final(db, out):
     a, b = r["A"], r[k]
     crit = {"1 O/E between 0.75 and 1.33": bool(.75 <= b["oe"] <= 1.33), "2 closer to 1 than version 2": bool(abs(np.log(b["oe"])) < abs(np.log(a["oe"]))), "3 AUC >= 0.70": bool(b["auc"] >= .70)}
     res = {"choice": k, "name": NAMES[k], "scores": r, "criteria": crit, "passed": all(crit.values())}
-    (out / "final_test.json").write_text(json.dumps(res, indent=1))
+    (out / name).write_text(json.dumps(res, indent=1))
     print(json.dumps(res, indent=1))
 
 
@@ -203,7 +208,7 @@ def build(folder, hpi, db):
 
 
 if __name__ == "__main__":
-    step = {"build": build, "develop": develop, "final": final}.get(sys.argv[1] if len(sys.argv) > 1 else "")
+    step = {"build": build, "develop": develop, "final": final, "recheck": recheck}.get(sys.argv[1] if len(sys.argv) > 1 else "")
     if not step:
         sys.exit(__doc__)
     step(*sys.argv[2:])
