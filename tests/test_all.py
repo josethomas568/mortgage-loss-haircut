@@ -103,3 +103,31 @@ def test_real_files_need_house_prices(folder, tmp_path):
 def test_champion_rule():
     m = dict(auc_model=.75, auc_boost=.78, oe_default=1.2, oe_default_boost=1.1)
     assert validate.champion(m) == "boosting" and validate.champion(m | dict(auc_boost=.765)) == validate.champion(m | dict(oe_default_boost=1.4)) == "logistic"
+
+def test_update_uses_only_past_data(folder, monkeypatch, tmp_path):
+    from mlh import update
+    db = tmp_path/"t.duckdb"
+    con, *_ = load.build(folder, CFG | dict(train_end="2010-06-01"), folder/"hpi.csv", db=str(db))
+    T = update.Trainer(con)
+    assert T.d.event[T.rows("2008-12-01")].max() == pd.Timestamp("2008-12-01")
+    assert T.d.event[T.rows("2008-12-01", 24)].min() == pd.Timestamp("2007-01-01")
+    d = con.execute("SELECT * FROM snap_rows WHERE period=DATE '2008-12-01' ORDER BY loan_id").df()
+    M = {k: T.candidate(k, "2008-12-01") for k in update.ORDER}
+    before = update.forecast(d, M, T.prepay, np.ones(24), 12)
+    late = T.d.event > pd.Timestamp("2008-12-01")            # change the future: no candidate may move
+    T.d.loc[late, "d"] = 1 - T.d.loc[late, "d"]
+    after = update.forecast(d, {k: T.candidate(k, "2008-12-01") for k in update.ORDER}, T.prepay, np.ones(24), 12)
+    for k in update.ORDER: assert np.allclose(before[k], after[k])
+
+def test_forecast_matches_the_valuation_engine(folder):
+    from mlh import update
+    from mlh.valuation import project, event_prob
+    con, *_ = built(folder); tr = models.training_rows(con); md, mp = models.fit_hazards(tr); fd, fp = models.current_factors(tr, md, mp)
+    d = validate.snapshot(con, "2008-12-01")[0]; zero = type("Z", (), {"predict": lambda s, x: 0.})()
+    D, P, _ = project(d, md, mp, zero, horizon=12, factors=(fd, fp))
+    assert np.allclose(event_prob(D, P, 12)[0], update.forecast(d, {"A": (md, fd)}, mp, fp, 12)["A"])
+
+def test_unemployment_is_one_month_old():
+    from mlh import update
+    u = update.unemployment()
+    assert u.u["2020-05-01"] == 14.8 and u.u_change["2020-05-01"] == pytest.approx(14.8 - 3.7) and u.u["2025-11-01"] == 4.4
